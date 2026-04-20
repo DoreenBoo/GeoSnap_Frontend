@@ -1,0 +1,197 @@
+<template>
+  <div class="container">
+    <map 
+      id="map" 
+      class="map-view" 
+      sdkname="baidu" 
+      markers="{{markers}}"
+      coordtype="wgs84">
+    </map>
+
+    <div class="info-panel" if="{{currentLocation}}">
+      <text class="address-text">📍 {{currentLocation}}</text>
+    </div>
+
+    <div class="add-btn" onclick="handlePick">
+      <text class="plus">+</text>
+    </div>
+  </div>
+</template>
+
+<script>
+import media from '@system.media'
+import prompt from '@system.prompt'
+import image from '@system.image'
+import fetch from '@system.fetch'
+
+import myIcon from '../../assets/images/logo.png'
+
+export default {
+  private: {
+    markers: [],
+    currentLocation: '',
+    // 百度地图服务端AK（用于逆地理编码请求）
+    serverAK: 'JZ0QSc6RbhaBQM954JykQOoBaCt9pEqO' 
+  },
+  onInit() {
+    // 设置页面标题
+    this.$page.setTitleBar({ text: 'GeoSnap 智能相册' })
+  },
+  
+  /**
+   * 1. 选择照片
+   */
+  handlePick() {
+    media.pickImage({
+      success: (data) => {
+        console.info('【GeoSnap】照片选择成功:', data.uri);
+        this.getPhotoExif(data.uri);
+      },
+      fail: (data, code) => {
+        console.warn('【GeoSnap】用户取消选择或失败:', code);
+      }
+    })
+  },
+
+  /**
+   * 2. 提取照片 EXIF 信息（经纬度）
+   */
+  getPhotoExif(uri) {
+    image.getExifAttributes({
+      uri: uri,
+      success: (res) => {
+        console.info('【GeoSnap】EXIF读取成功:', JSON.stringify(res.attributes));
+        
+        // 强制转换为浮点数，防止字符串拼接导致API报错
+        const lat = parseFloat(res.attributes.GPSLatitude);
+        const lon = parseFloat(res.attributes.GPSLongitude);
+
+        // 校验经纬度是否有效
+        if (!isNaN(lat) && !isNaN(lon) && lat !== 0) {
+          this.reverseGeocode(lat, lon);
+        } else {
+          prompt.showDialog({
+            title: '未发现地理信息',
+            message: '该照片不含GPS坐标。请确认您使用的是原相机拍摄的照片，且相机已开启位置权限。'
+          });
+        }
+      },
+      fail: (data, code) => {
+        console.error('【GeoSnap】EXIF读取失败! 错误码:', code);
+        // code 201 通常意味着手机系统拦截了隐私位置的读取
+        prompt.showToast({ message: `权限受限(code:${code})，请检查系统设置` });
+      }
+    })
+  },
+
+  /**
+   * 3. 发起逆地理编码请求（坐标 -> 地名）
+   */
+  reverseGeocode(lat, lon) {
+    // 构造百度地图 Web API 请求地址
+    const url = `https://api.map.baidu.com/reverse_geocoding/v3/?ak=${this.serverAK}&output=json&coordtype=wgs84ll&location=${lat},${lon}`;
+
+    prompt.showLoading({ message: '正在智能识别地标...' });
+
+    fetch.fetch({
+      url: url,
+      method: 'GET',
+      responseType: 'json',
+      success: (res) => {
+        prompt.hideLoading();
+        const data = res.data;
+        
+        if (data && data.status === 0 && data.result) {
+          // 优先选取商圈名，若无则显示格式化地址
+          const address = data.result.formatted_address;
+          const poi = data.result.business || data.result.sematic_description;
+          
+          this.currentLocation = poi || address;
+          console.info('【GeoSnap】解析地名为:', this.currentLocation);
+          
+          this.updateMap(lat, lon, this.currentLocation);
+        } else {
+          console.error('【GeoSnap】百度接口响应异常:', JSON.stringify(data));
+          prompt.showToast({ message: '地名解析失败，请检查AK配置' });
+        }
+      },
+      fail: (data, code) => {
+        prompt.hideLoading();
+        console.error('【GeoSnap】网络请求失败:', code);
+        prompt.showToast({ message: '网络请求异常，无法连接识别服务器' });
+      }
+    })
+  },
+
+  /**
+   * 4. 更新地图打点
+   */
+  updateMap(lat, lon, title) {
+    // 设置地图 Marker
+    this.markers = [{
+      id: 1, // 使用时间戳确保ID唯一
+      latitude: lat,
+      longitude: lon,
+      title: title,
+      iconPath: '../../assets/images/flower.jpg' 
+    }];
+
+    // 移动地图视角到照片位置
+    const mapEl = this.$element('map');
+    if (mapEl) {
+      mapEl.moveTo({
+        latitude: lat,
+        longitude: lon
+      });
+    }
+    
+    prompt.showToast({ message: '识别成功！' });
+  }
+}
+</script>
+
+<style>
+  .container {
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+  }
+  .map-view {
+    flex: 1;
+    width: 100%;
+  }
+  .info-panel {
+    position: absolute;
+    top: 30px;
+    left: 30px;
+    right: 30px;
+    background-color: rgba(255, 255, 255, 0.95);
+    padding: 25px;
+    border-radius: 20px;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+    border: 1px solid #eeeeee;
+  }
+  .address-text {
+    color: #1a1a1a;
+    font-size: 30px;
+    font-weight: bold;
+    text-align: center;
+  }
+  .add-btn {
+    position: absolute;
+    right: 60px;
+    bottom: 140px;
+    width: 130px;
+    height: 130px;
+    background-color: #2196f3;
+    border-radius: 65px;
+    justify-content: center;
+    align-items: center;
+    box-shadow: 0 10px 25px rgba(33, 150, 243, 0.5);
+  }
+  .plus {
+    color: #ffffff;
+    font-size: 70px;
+    font-weight: 300;
+  }
+</style>

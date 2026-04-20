@@ -1,0 +1,51 @@
+{
+  "package": "com.geosnap.demo",
+  "name": "GeoSnap",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "minPlatformVersion": 1100,
+  "icon": "/assets/images/logo.png",
+  "features": [
+    { "name": "system.prompt" },
+    { "name": "system.router" },
+    { "name": "system.fetch" },
+    { "name": "system.image" },     
+    { "name": "system.media" },     
+    { "name": "system.request" },   
+    { "name": "system.geolocation" } 
+  ],
+  "permissions": [
+    { "origin": "*" }
+  ],
+  "config": {
+    "logLevel": "debug",
+    "data": {
+      "map": {
+        "baidu": {
+          "apiKey": "un7Un8aghsipjSK1y592Qlbn3DEhBJLd"
+        }
+      }
+    }
+  },
+  "router": {
+    "entry": "pages/Demo",
+    "pages": {
+      "pages/Demo": {
+        "component": "index"
+      },
+      "pages/DemoDetail": {
+        "component": "index"
+      }
+    }
+  },
+  "display": {
+    "titleBarBackgroundColor": "#ffffff",
+    "titleBarTextColor": "#000000",
+    "pages": {
+      "pages/Demo": {
+        "titleBarText": "GeoSnap - 智能地图相册",
+        "fullScreen": true 
+      }
+    }
+  }
+}
